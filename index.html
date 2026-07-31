@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="National Contiguity Force-Directed Graph — interactive visualization of shared borders with national flags."
+    />
+    <title>Contiguity | National Borders &amp; Flags</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+      :root {
+        --bg-deep: #0c0a09;
+        --bg-panel: #1c1917;
+        --gold: #d4af37;
+        --gold-soft: #f5e6b8;
+        --gold-dim: #a67c00;
+        --ink: #faf7f0;
+        --muted: #a8a29e;
+        --border: rgba(212, 175, 55, 0.35);
+        --glow: 0 0 24px rgba(212, 175, 55, 0.25);
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        height: 100%;
+        background: var(--bg-deep);
+        color: var(--ink);
+        font-family:
+          "Segoe UI",
+          system-ui,
+          -apple-system,
+          sans-serif;
+        overflow-x: hidden;
+      }
+
+      body {
+        background-image:
+          radial-gradient(
+            ellipse 80% 50% at 50% -20%,
+            rgba(212, 175, 55, 0.12),
+            transparent
+          ),
+          radial-gradient(
+            ellipse 60% 40% at 100% 100%,
+            rgba(166, 124, 0, 0.08),
+            transparent
+          ),
+          linear-gradient(180deg, #0c0a09 0%, #1a1510 100%);
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 1.5rem 1rem 2rem;
+      }
+
+      header {
+        text-align: center;
+        margin-bottom: 1.25rem;
+        max-width: 720px;
+      }
+
+      h1 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: clamp(1.75rem, 4vw, 2.6rem);
+        font-weight: 400;
+        letter-spacing: 0.04em;
+        color: var(--gold-soft);
+        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+        margin-bottom: 0.4rem;
+      }
+
+      .subtitle {
+        font-size: 0.95rem;
+        color: var(--muted);
+        letter-spacing: 0.02em;
+        line-height: 1.5;
+      }
+
+      #stage {
+        position: relative;
+        width: min(960px, 96vw);
+        background: var(--bg-panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow:
+          var(--glow),
+          0 20px 60px rgba(0, 0, 0, 0.55);
+        overflow: hidden;
+      }
+
+      #graph {
+        width: 100%;
+        height: min(620px, 70vh);
+        display: block;
+      }
+
+      svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+        background:
+          radial-gradient(
+            circle at 30% 40%,
+            rgba(212, 175, 55, 0.04),
+            transparent 50%
+          ),
+          #141210;
+        cursor: grab;
+      }
+
+      svg:active {
+        cursor: grabbing;
+      }
+
+      .link {
+        stroke: var(--gold-dim);
+        stroke-opacity: 0.55;
+        stroke-width: 1.2;
+      }
+
+      .node-circle {
+        fill: #292524;
+        stroke: var(--gold);
+        stroke-width: 1.5;
+        cursor: pointer;
+        transition:
+          stroke-width 0.15s ease,
+          filter 0.15s ease;
+      }
+
+      .node-circle:hover {
+        stroke-width: 2.5;
+        filter: drop-shadow(0 0 6px rgba(212, 175, 55, 0.7));
+      }
+
+      .flag-img {
+        pointer-events: none;
+        border: 1px solid rgba(212, 175, 55, 0.65);
+        border-radius: 2px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+      }
+
+      .tooltip {
+        position: fixed;
+        background: rgba(12, 10, 9, 0.95);
+        color: var(--gold-soft);
+        border: 1px solid var(--border);
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-size: 0.85rem;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.18s ease;
+        z-index: 100;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        white-space: nowrap;
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        justify-content: center;
+        margin-top: 1.25rem;
+        max-width: 960px;
+      }
+
+      .btn {
+        background: linear-gradient(180deg, #2a2418 0%, #1a1510 100%);
+        color: var(--gold-soft);
+        border: 1px solid var(--border);
+        padding: 0.55rem 1.2rem;
+        border-radius: 6px;
+        font-size: 0.85rem;
+        letter-spacing: 0.03em;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        user-select: none;
+      }
+
+      .btn:hover {
+        background: linear-gradient(180deg, #3a3220 0%, #2a2418 100%);
+        box-shadow: 0 0 16px rgba(212, 175, 55, 0.3);
+        transform: translateY(-1px);
+      }
+
+      .btn:active {
+        transform: translateY(0);
+      }
+
+      footer {
+        margin-top: 1.75rem;
+        text-align: center;
+        font-size: 0.8rem;
+        color: var(--muted);
+        max-width: 640px;
+        line-height: 1.6;
+      }
+
+      footer a {
+        color: var(--gold);
+        text-decoration: none;
+        border-bottom: 1px solid transparent;
+        transition: border-color 0.2s;
+      }
+
+      footer a:hover {
+        border-bottom-color: var(--gold);
+      }
+
+      .status {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        background: rgba(12, 10, 9, 0.85);
+        border: 1px solid var(--border);
+        padding: 6px 10px;
+        border-radius: 4px;
+        font-size: 0.75rem;
+        color: var(--muted);
+        z-index: 10;
+      }
+
+      @media (max-width: 640px) {
+        h1 {
+          font-size: 1.5rem;
+        }
+        .controls {
+          gap: 0.5rem;
+        }
+        .btn {
+          padding: 0.45rem 0.9rem;
+          font-size: 0.8rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>National Contiguity</h1>
+      <p class="subtitle">
+        Force-directed map of shared land borders. Drag any flag. Scroll to
+        zoom. Hover for names.
+      </p>
+    </header>
+
+    <div id="stage">
+      <div class="status" id="status">Loading network…</div>
+      <div id="graph"></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="btn-reset" type="button">Reset View</button>
+      <button class="btn" id="btn-reheat" type="button">
+        Reheat Simulation
+      </button>
+      <button class="btn" id="btn-center" type="button">Recenter</button>
+    </div>
+
+    <footer>
+      Dataset: DealPete forceDirected countries.json · Flags: flagcdn.com
+      <br />
+      Built for interactive exploration of geopolitical adjacency.
+    </footer>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        const DATA_URL =
+          "https://raw.githubusercontent.com/DealPete/forceDirected/master/countries.json";
+        const statusEl = document.getElementById("status");
+        const tooltip = document.getElementById("tooltip");
+        const graphEl = document.getElementById("graph");
+
+        let width = 0;
+        let height = 0;
+        let svg = null;
+        let container = null;
+        let simulation = null;
+        let zoomBehavior = null;
+        let nodesData = [];
+        let linksData = [];
+
+        function setStatus(msg) {
+          if (statusEl) statusEl.textContent = msg;
+        }
+
+        function size() {
+          const rect = graphEl.getBoundingClientRect();
+          width = Math.max(320, Math.floor(rect.width));
+          height = Math.max(400, Math.floor(rect.height));
+        }
+
+        function drag(sim) {
+          function dragstarted(event, d) {
+            if (!event.active) sim.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+          }
+          function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+          }
+          function dragended(event, d) {
+            if (!event.active) sim.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+          }
+          return d3
+            .drag()
+            .on("start", dragstarted)
+            .on("drag", dragged)
+            .on("end", dragended);
+        }
+
+        function build() {
+          size();
+          d3.select("#graph").selectAll("*").remove();
+
+          svg = d3
+            .select("#graph")
+            .append("svg")
+            .attr("viewBox", [0, 0, width, height])
+            .attr("preserveAspectRatio", "xMidYMid meet")
+            .style("width", "100%")
+            .style("height", "100%");
+
+          container = svg.append("g");
+
+          zoomBehavior = d3
+            .zoom()
+            .scaleExtent([0.2, 5])
+            .on("zoom", (event) => {
+              container.attr("transform", event.transform);
+            });
+
+          svg.call(zoomBehavior);
+
+          // Prevent double-click zoom interference with drag
+          svg.on("dblclick.zoom", null);
+
+          simulation = d3
+            .forceSimulation(nodesData)
+            .force(
+              "link",
+              d3
+                .forceLink(linksData)
+                .id((d) => d.id)
+                .distance(90)
+                .strength(0.55)
+            )
+            .force("charge", d3.forceManyBody().strength(-300))
+            .force("center", d3.forceCenter(width / 2, height / 2))
+            .force("collision", d3.forceCollide().radius(24));
+
+          const link = container
+            .append("g")
+            .attr("class", "links")
+            .selectAll("line")
+            .data(linksData)
+            .join("line")
+            .attr("class", "link");
+
+          const nodeG = container
+            .append("g")
+            .attr("class", "nodes")
+            .selectAll("g")
+            .data(nodesData)
+            .join("g")
+            .style("cursor", "pointer")
+            .call(drag(simulation));
+
+          nodeG.append("circle").attr("class", "node-circle").attr("r", 18);
+
+          // Reliable individual flag images (no sprite position guessing)
+          nodeG
+            .append("image")
+            .attr("class", "flag-img")
+            .attr("width", 24)
+            .attr("height", 16)
+            .attr("x", -12)
+            .attr("y", -8)
+            .attr("href", (d) => {
+              const code = (d.code || "").toLowerCase();
+              return code ? `https://flagcdn.com/w40/${code}.png` : "";
+            })
+            .attr("preserveAspectRatio", "xMidYMid meet");
+
+          nodeG
+            .on("mouseover", (event, d) => {
+              tooltip.style.opacity = "1";
+              tooltip.textContent = d.id || (d.code || "").toUpperCase();
+            })
+            .on("mousemove", (event) => {
+              tooltip.style.left = event.clientX + 14 + "px";
+              tooltip.style.top = event.clientY - 28 + "px";
+            })
+            .on("mouseout", () => {
+              tooltip.style.opacity = "0";
+            });
+
+          simulation.on("tick", () => {
+            link
+              .attr("x1", (d) => d.source.x)
+              .attr("y1", (d) => d.source.y)
+              .attr("x2", (d) => d.target.x)
+              .attr("y2", (d) => d.target.y);
+
+            nodeG.attr("transform", (d) => `translate(${d.x},${d.y})`);
+          });
+
+          setStatus(
+            nodesData.length + " countries · " + linksData.length + " borders"
+          );
+        }
+
+        function resetView() {
+          if (!svg || !zoomBehavior) return;
+          svg
+            .transition()
+            .duration(500)
+            .call(zoomBehavior.transform, d3.zoomIdentity);
+        }
+
+        function reheat() {
+          if (!simulation) return;
+          simulation.alpha(0.8).restart();
+        }
+
+        function recenter() {
+          if (!simulation) return;
+          size();
+          if (svg) {
+            svg.attr("viewBox", [0, 0, width, height]);
+          }
+          simulation.force("center", d3.forceCenter(width / 2, height / 2));
+          simulation.alpha(0.5).restart();
+          resetView();
+        }
+
+        // Wire buttons once DOM is ready
+        document
+          .getElementById("btn-reset")
+          .addEventListener("click", function (e) {
+            e.preventDefault();
+            resetView();
+          });
+
+        document
+          .getElementById("btn-reheat")
+          .addEventListener("click", function (e) {
+            e.preventDefault();
+            reheat();
+          });
+
+        document
+          .getElementById("btn-center")
+          .addEventListener("click", function (e) {
+            e.preventDefault();
+            recenter();
+          });
+
+        window.addEventListener("resize", function () {
+          if (!simulation || !svg) return;
+          size();
+          svg.attr("viewBox", [0, 0, width, height]);
+          simulation.force("center", d3.forceCenter(width / 2, height / 2));
+          simulation.alpha(0.3).restart();
+        });
+
+        setStatus("Fetching border network…");
+
+        d3.json(DATA_URL)
+          .then(function (data) {
+            nodesData = data.nodes || [];
+            linksData = data.links || [];
+            if (!nodesData.length) {
+              setStatus("Dataset empty");
+              return;
+            }
+            build();
+          })
+          .catch(function (err) {
+            console.error(err);
+            setStatus("Failed to load data — check network connection");
+          });
+      })();
+    </script>
+  </body>
+</html>
